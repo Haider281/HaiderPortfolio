@@ -25,8 +25,27 @@ function AdminLogin({ onLogin }) {
         }
       );
 
-      const data = await response.json();
+const responseText = await response.text();
 
+let data = {};
+
+try {
+  data = responseText ? JSON.parse(responseText) : {};
+} catch {
+  data = { message: responseText || "The server returned an empty response." };
+}
+
+if (!response.ok) {
+  throw new Error(
+    data.message || `Login failed. Server status: ${response.status}`
+  );
+}
+
+if (!data.token) {
+  throw new Error("Login response did not contain an authentication token.");
+}
+
+onLogin(data.token);
       if (!response.ok) {
         throw new Error(data.message || "Invalid credentials.");
       }
