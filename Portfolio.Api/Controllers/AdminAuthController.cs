@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Portfolio.Api.DTOs;
 using System.IdentityModel.Tokens.Jwt;
@@ -20,6 +21,7 @@ namespace Portfolio.Api.Controllers
         }
 
         [HttpPost("login")]
+        [EnableRateLimiting("AdminLogin")]
         public IActionResult Login(AdminLoginRequest request)
         {
             var username = _configuration["AdminSettings:Username"];
