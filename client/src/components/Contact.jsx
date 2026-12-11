@@ -27,7 +27,7 @@ function Contact() {
 
     try {
       const response = await fetch(
-        "http://localhost:5261/api/Contact",
+       `${import.meta.env.VITE_API_BASE_URL}/api/Enquiries`,
         {
           method: "POST",
           headers: {
