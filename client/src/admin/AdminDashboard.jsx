@@ -13,7 +13,7 @@ function AdminDashboard({ token, onLogout }) {
       setError("");
 
       const response = await fetch(
-        "`${import.meta.env.VITE_API_BASE_URL}/api/Enquiries`",
+        `${import.meta.env.VITE_API_BASE_URL}/api/Enquiries`,
         {
           headers: {
             Authorization: `Bearer ${token}`
