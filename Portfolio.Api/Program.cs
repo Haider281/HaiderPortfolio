@@ -64,8 +64,7 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod();
     });
 });
-builder.Services.AddScoped<EmailService>();
-var jwtKey = builder.Configuration["Jwt:Key"]
+builder.Services.AddHttpClient<EmailService>(); var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT key is missing.");
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"];

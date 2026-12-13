@@ -1,7 +1,7 @@
 
-using MailKit.Net.Smtp;
-using MailKit.Security;
-using MimeKit;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Portfolio.Api.Models;
 
 namespace Portfolio.Api.Services
@@ -9,71 +9,81 @@ namespace Portfolio.Api.Services
     public class EmailService
     {
         private readonly IConfiguration _configuration;
+        private readonly HttpClient _httpClient;
+        private readonly ILogger<EmailService> _logger;
 
-        public EmailService(IConfiguration configuration)
+        public EmailService(
+            IConfiguration configuration,
+            HttpClient httpClient,
+            ILogger<EmailService> logger)
         {
             _configuration = configuration;
+            _httpClient = httpClient;
+            _logger = logger;
         }
 
         public async Task SendAsync(ContactMessage contact)
         {
+            var apiKey = _configuration["RESEND_API_KEY"];
             var senderEmail = _configuration["EmailSettings:SenderEmail"];
             var receiverEmail = _configuration["EmailSettings:ReceiverEmail"];
-            var password = _configuration["EmailSettings:Password"];
-            var host = _configuration["EmailSettings:Host"];
-            var port = _configuration.GetValue<int>("EmailSettings:Port");
 
-            if (string.IsNullOrWhiteSpace(senderEmail) ||
-                string.IsNullOrWhiteSpace(receiverEmail) ||
-                string.IsNullOrWhiteSpace(password) ||
-                string.IsNullOrWhiteSpace(host) ||
-                port <= 0)
+            if (string.IsNullOrWhiteSpace(apiKey) ||
+                string.IsNullOrWhiteSpace(senderEmail) ||
+                string.IsNullOrWhiteSpace(receiverEmail))
             {
                 throw new InvalidOperationException(
-                    "Email settings are incomplete or invalid.");
+                    "Resend email settings are incomplete.");
             }
 
-            var email = new MimeMessage();
-
-            email.From.Add(new MailboxAddress(
-                "Haider's Portfolio", senderEmail));
-
-            email.To.Add(MailboxAddress.Parse(receiverEmail));
-
-            email.ReplyTo.Add(
-                MailboxAddress.Parse(contact.Email));
-
-            email.Subject = $"New Portfolio Enquiry: {contact.Subject}";
-
-            email.Body = new TextPart("plain")
+            var emailData = new
             {
-                Text = $"""
-                You received a new portfolio enquiry.
+                from = $"Haider's Portfolio <{senderEmail}>",
+                to = new[] { receiverEmail },
+                reply_to = contact.Email,
+                subject = $"New Portfolio Enquiry: {contact.Subject}",
+                text = $"""
+                    You received a new portfolio enquiry.
 
-                Name: {contact.Name}
-                Email: {contact.Email}
-                Subject: {contact.Subject}
+                    Name: {contact.Name}
+                    Email: {contact.Email}
+                    Subject: {contact.Subject}
 
-                Message:
-                {contact.Message}
+                    Message:
+                    {contact.Message}
 
-                Received: {contact.CreatedAt:yyyy-MM-dd HH:mm} UTC
-                """
+                    Received: {contact.CreatedAt:yyyy-MM-dd HH:mm} UTC
+                    """
             };
 
-            using var smtp = new SmtpClient();
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                "https://api.resend.com/emails");
 
-            await smtp.ConnectAsync(
-                host,
-                port,
-                SecureSocketOptions.StartTls);
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", apiKey);
 
-            await smtp.AuthenticateAsync(senderEmail, password);
+            request.Content = JsonContent.Create(emailData);
 
-            // MailKit 5.x compatible
-            await smtp.SendAsync(new MailKit.SendRequest(email));
+            using var response = await _httpClient.SendAsync(request);
 
-            await smtp.DisconnectAsync(true);
+            var responseBody =
+                await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogError(
+                    "Resend API failed. Status: {StatusCode}, Response: {Response}",
+                    (int)response.StatusCode,
+                    responseBody);
+
+                throw new InvalidOperationException(
+                    $"Resend email failed with status {(int)response.StatusCode}.");
+            }
+
+            _logger.LogInformation(
+                "Contact notification email accepted by Resend. Response: {Response}",
+                responseBody);
         }
     }
 }
